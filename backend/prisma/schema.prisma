@@ -1,0 +1,428 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== AUTH & USERS ====================
+
+model User {
+  id                 Int       @id @default(autoincrement())
+  name               String
+  email              String    @unique
+  password           String
+  role               Role      @default(AUTHOR)
+  avatar             String?
+  isActive           Boolean   @default(true)
+  resetToken         String?   @unique
+  resetTokenExpiry   DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  posts        Post[]
+  pages        Page[]
+
+  @@map("users")
+}
+
+enum Role {
+  SUPER_ADMIN
+  EDITOR
+  AUTHOR
+}
+
+// ==================== PAGES ====================
+
+model Page {
+  id          Int         @id @default(autoincrement())
+  title       String
+  slug        String      @unique
+  status      PageStatus  @default(DRAFT)
+  authorId    Int
+  author      User        @relation(fields: [authorId], references: [id])
+  publishedAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  sections    PageSection[]
+  seoMeta     SeoMeta?
+
+  @@map("pages")
+}
+
+enum PageStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model PageSection {
+  id        Int    @id @default(autoincrement())
+  pageId    Int
+  page      Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  key       String
+  value     String @db.LongText
+
+  @@unique([pageId, key])
+  @@map("page_sections")
+}
+
+// ==================== POSTS ====================
+
+model Post {
+  id            Int        @id @default(autoincrement())
+  title         String
+  slug          String     @unique
+  content       String     @db.LongText
+  excerpt       String?    @db.Text
+  featuredImage String?
+  status        PostStatus @default(DRAFT)
+  readingTime   Int?
+  authorId      Int
+  author        User       @relation(fields: [authorId], references: [id])
+  publishedAt   DateTime?
+  scheduledAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  categories    CategoriesOnPosts[]
+  tags          TagsOnPosts[]
+  seoMeta       SeoMeta?
+
+  @@map("posts")
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  SCHEDULED
+}
+
+// ==================== CATEGORIES ====================
+
+model Category {
+  id          Int        @id @default(autoincrement())
+  name        String
+  slug        String     @unique
+  description String?    @db.Text
+  parentId    Int?
+  parent      Category?  @relation("CategoryParent", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryParent")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  posts       CategoriesOnPosts[]
+
+  @@map("categories")
+}
+
+model CategoriesOnPosts {
+  postId     Int
+  categoryId Int
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([postId, categoryId])
+  @@map("categories_on_posts")
+}
+
+// ==================== TAGS ====================
+
+model Tag {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  slug  String @unique
+
+  posts TagsOnPosts[]
+
+  @@map("tags")
+}
+
+model TagsOnPosts {
+  postId Int
+  tagId  Int
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@map("tags_on_posts")
+}
+
+// ==================== MEDIA ====================
+
+model Media {
+  id          Int      @id @default(autoincrement())
+  filename    String
+  filepath    String
+  mimetype    String
+  size        Int
+  width       Int?
+  height      Int?
+  alt         String?
+  title       String?
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@map("media")
+}
+// ==================== MENUS ====================
+
+model Menu {
+  id        Int        @id @default(autoincrement())
+  name      String
+  location  String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  items     MenuItem[]
+
+  @@map("menus")
+}
+
+model MenuItem {
+  id       Int        @id @default(autoincrement())
+  menuId   Int
+  menu     Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  label    String
+  url      String
+  target   String     @default("_self")
+  order    Int        @default(0)
+  parentId Int?
+  parent   MenuItem?  @relation("MenuItemParent", fields: [parentId], references: [id])
+  children MenuItem[] @relation("MenuItemParent")
+
+  @@map("menu_items")
+}
+
+// ==================== MESSAGES ====================
+
+model Message {
+  id        Int           @id @default(autoincrement())
+  name      String
+  email     String
+  phone     String?
+  subject   String?
+  body      String        @db.Text
+  status    MessageStatus @default(NEW)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@map("messages")
+}
+
+enum MessageStatus {
+  NEW
+  READ
+  PENDING
+  ARCHIVED
+}
+
+// ==================== SEO ====================
+
+model SeoMeta {
+  id          Int     @id @default(autoincrement())
+  pageId      Int?    @unique
+  postId      Int?    @unique
+  metaTitle   String?
+  metaDesc    String? @db.Text
+  ogImage     String?
+  page        Page?   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  post        Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("seo_meta")
+}
+
+// ==================== SETTINGS ====================
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String   @db.LongText
+  group     String   @default("general")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// ==================== MODULES ====================
+
+model Module {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  version     String   @default("1.0.0")
+  isActive    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("modules")
+}
+
+// ==================== LICENSE ====================
+
+model License {
+  id          Int      @id @default(autoincrement())
+  licenseKey  String   @unique
+  domain      String   @unique
+  isActive    Boolean  @default(true)
+  activatedAt DateTime @default(now())
+  lastCheckAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("licenses")
+}
+
+// ==================== BROADCAST MESSAGES ====================
+
+model BroadcastMessage {
+  id        Int      @id @default(autoincrement())
+  title     String
+  body      String   @db.Text
+  image     String?
+  buttonText String?
+  buttonUrl  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  receipts  BroadcastReceipt[]
+
+  @@map("broadcast_messages")
+}
+
+model BroadcastReceipt {
+  id          Int              @id @default(autoincrement())
+  messageId   Int
+  message     BroadcastMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  domain      String
+  seenAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@unique([messageId, domain])
+  @@map("broadcast_receipts")
+}
+// ==================== PORTFOLIO ====================
+
+model ProjectCategory {
+  id        Int       @id @default(autoincrement())
+  name      String
+  slug      String    @unique
+  createdAt DateTime  @default(now())
+
+  projects  Project[]
+
+  @@map("project_categories")
+}
+
+model Project {
+  id          Int              @id @default(autoincrement())
+  title       String
+  slug        String           @unique
+  description String?          @db.Text
+  content     String?          @db.LongText
+  image       String?
+  gallery     String?          @db.LongText
+  categoryId  Int?
+  category    ProjectCategory? @relation(fields: [categoryId], references: [id])
+  client      String?
+  date        DateTime?
+  url         String?
+  isActive    Boolean          @default(true)
+  order       Int              @default(0)
+  metaTitle   String?
+  metaDesc    String?          @db.Text
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@map("projects")
+}
+
+// ==================== SERVICES ====================
+
+model Service {
+  id          Int      @id @default(autoincrement())
+  title       String
+  slug        String   @unique
+  description String?  @db.Text
+  content     String?  @db.LongText
+  icon        String?
+  image       String?
+  isActive    Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("services")
+}
+
+// ==================== GALLERY ====================
+
+model GalleryItem {
+  id        Int      @id @default(autoincrement())
+  title     String?
+  filepath  String
+  alt       String?
+  category  String?
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("gallery_items")
+}
+// ==================== FORMS ====================
+
+model Form {
+  id        Int      @id @default(autoincrement())
+  name      String
+  slug      String   @unique
+  fields    String   @db.LongText
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("forms")
+}
+model MailTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String
+  subject   String
+  body      String   @db.LongText
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("mail_templates")
+}
+
+model MailLog {
+  id          Int      @id @default(autoincrement())
+  subject     String
+  body        String   @db.LongText
+  recipients  String   @db.Text
+  sentCount   Int      @default(0)
+  failedCount Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@map("mail_logs")
+}
+
+// ==================== REFERENCES ====================
+
+model Reference {
+  id        Int      @id @default(autoincrement())
+  name      String
+  logo      String
+  url       String?
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("references")
+}
